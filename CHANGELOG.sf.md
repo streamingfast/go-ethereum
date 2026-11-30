@@ -1,6 +1,7 @@
-## polygon-v2.13.0-beta-fh3.0
+## polygon-v2.13.0-beta2-fh3.0
 
-* Bumped Polygon bor to the [v2.13.0-beta](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta) pre-release, with the Salvador hard fork (mainnet block `98803800`, Amoy block `54483500`). Nodes must run this release before the fork block. At the fork block, five accounts get a Sweeper contract as code; the Firehose block carries them as five block-level code changes. No new field or transaction type.
+* Bumped Polygon bor to the [v2.13.0-beta2](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta2) pre-release, which also brings [v2.13.0-beta](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta), with the Salvador hard fork (mainnet block `98803800`, Amoy block `54483500`). Nodes must run this release before the fork block. At the fork block, five accounts get a Sweeper contract as code; the Firehose block carries them as five block-level code changes. No new field or transaction type.
+* Nodes with witness pruning enabled now also prune the witnesses of frozen blocks, and rewind the prune cursor on startup to delete the witnesses earlier releases left behind. No change to the Firehose block.
 
 ## polygon-v2.12.0-beta-fh3.0
 
