@@ -1,6 +1,6 @@
 # Activations
 
-Every fork the Polygon PoS chain configs in `params/config.go` define, with its status on Polygon mainnet and Amoy and its effect on the Firehose block. Bor activates forks by block number, so a fork is active once the chain is past its block. Statuses were checked on 2026-11-23 against bor `v2.12.0-beta` (`polygon-v2.12.0-beta-fh3.0`), with mainnet at block 97835027 and Amoy at block 53636810. Bor `v2.12.0-beta` defines no fork that `v2.11.2` did not.
+Every fork the Polygon PoS chain configs in `params/config.go` define, with its status on Polygon mainnet and Amoy and its effect on the Firehose block. Bor activates forks by block number, so a fork is active once the chain is past its block. Statuses were checked on 2026-11-30 against bor `v2.13.0-beta` (`polygon-v2.13.0-beta-fh3.0`), with mainnet at block 98238849 and Amoy at block 54240985. Bor `v2.13.0-beta` adds Salvador; it defines no other fork that `v2.12.0-beta` did not.
 
 Review the entries that are new or whose block changed at every upstream bump, and refresh this file when Polygon announces a fork block between bumps.
 
@@ -25,6 +25,7 @@ Review the entries that are new or whose block changed at every upstream bump, a
 | Austin | Active, #91949700 | Active, #44120000 | None for the block model. Caps the state-sync gas per block and resets the access list before each state-sync record. The header extra data drops `TxDependency`. |
 | Hampi | Not scheduled (`nil`) | Not scheduled (`nil`) | An `SSTORE` that cannot pay for the slot access fails before reading the slot. Gas used and the failed call are unchanged, but the call's failure reason becomes `out of gas: not enough gas for slot access` instead of `out of gas`. No new field or type. |
 | Uburu | Active, #96787900 | Active, #51978200 | Block-level code change on `0x…1001` (StateReceiver) at the fork block, through `BlockAlloc`; the fork block is not a sprint start on either network. After it, the StateReceiver gives each receiver a bounded amount of gas (from a gas oracle, 160,000 without one) instead of 5,000,000, and stores the hash of each failed record in its own storage. State-sync call trees then show different gas on the receiver call, new storage writes on `0x…1001` for failed records and, when a gas oracle is set, a call to it. No new field or type. |
+| Salvador | Scheduled, #98803800 (about 2026-12-10 14:00 UTC) | Scheduled, #54483500 (about 2026-12-03 14:00 UTC) | Block-level code changes at the fork block, through `BlockAlloc`: a Sweeper contract is installed on five accounts that were EOAs with a balance (`0xe4C4…1EC6`, `0x5392…962C`, `0xc91e…9b60`, `0x3f70…1Ffa`, `0x5227…2f8c`). The fork block is not a sprint start on either network, so the five code changes are in the block's `code_changes`, outside any transaction (`TestFirehose_BlockAllocCodeChanges`). Their balances are kept. After the fork, those accounts can no longer send transactions, plain transfers to them revert, and `sweep()` calls move their balance to the recovery address built into the code; these show as regular calls with balance changes. No new field or type. A node without Salvador computes a different state root at the fork block. |
 
 ## Ethereum forks
 
@@ -42,4 +43,4 @@ Review the entries that are new or whose block changed at every upstream bump, a
 
 ## Heimdall forks
 
-Heimdall-v2 hard forks (Karwar, Purley, …) are not defined in the Bor chain configs, and Bor v2.12.0-beta has no code that switches on them. They change nothing in the Firehose block through Bor; what they change in the spans and state syncs Bor fetches from Heimdall shows in the state-sync transactions as usual.
+Heimdall-v2 hard forks (Karwar, Purley, …) are not defined in the Bor chain configs, and Bor v2.13.0-beta has no code that switches on them. They change nothing in the Firehose block through Bor; what they change in the spans and state syncs Bor fetches from Heimdall shows in the state-sync transactions as usual.

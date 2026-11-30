@@ -1,3 +1,7 @@
+## polygon-v2.13.0-beta-fh3.0
+
+* Bumped Polygon bor to the [v2.13.0-beta](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta) pre-release, with the Salvador hard fork (mainnet block `98803800`, Amoy block `54483500`). Nodes must run this release before the fork block. At the fork block, five accounts get a Sweeper contract as code; the Firehose block carries them as five block-level code changes. No new field or transaction type.
+
 ## polygon-v2.12.0-beta-fh3.0
 
 * Bumped Polygon bor to the [v2.12.0-beta](https://github.com/0xPolygon/bor/releases/tag/v2.12.0-beta) pre-release. It defines no new fork and does not change the Firehose block. Finalized blocks now come from upstream's Heimdall milestone handling, which only moves the finalized block forward and only to a canonical block.
