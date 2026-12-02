@@ -54,6 +54,10 @@ type firehoseHarnessOptions struct {
 
 	// PrintGenesisBlock keeps the genesis block in the Firehose output instead of ignoring it.
 	PrintGenesisBlock bool
+
+	// BlockAlloc is the Bor `BlockAlloc` of the chain: per block number, the accounts whose code (and zero
+	// balance) the engine overwrites when finalizing that block, as the hard forks do.
+	BlockAlloc map[string]interface{}
 }
 
 // firehoseHarness drives a real Bor chain (eth.New wiring, Heimdall and spanner mocks) with the production
@@ -99,6 +103,9 @@ func newFirehoseHarness(t *testing.T, opts firehoseHarnessOptions) *firehoseHarn
 		gen.Config.Bor.Sprint = map[string]uint64{"0": sprintSize}
 		gen.Config.Bor.MadhugiriBlock = opts.MadhugiriBlock
 		gen.Config.Bor.RioBlock = opts.RioBlock
+		if opts.BlockAlloc != nil {
+			gen.Config.Bor.BlockAlloc = opts.BlockAlloc
+		}
 	}
 
 	h.init = buildEthereumInstanceWithConfig(t, rawdb.NewMemoryDatabase(), eth.Config{VMTrace: tracerName, EnablePrecompileCache: opts.PrecompileCache}, updateGenesis)
