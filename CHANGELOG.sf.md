@@ -1,3 +1,7 @@
+## polygon-v2.13.0-fh3.0
+
+* Bumped Polygon bor to [v2.13.0](https://github.com/0xPolygon/bor/releases/tag/v2.13.0), which also brings `v2.13.0-beta3` to `v2.13.0-beta5`. The mainnet Salvador block moves from `98803800` to `99034200` (about 2026-12-14 14:00 UTC): mainnet nodes must run this release before that block, and `polygon-v2.13.0-beta2-fh3.0` must not be used on mainnet. Salvador is active on Amoy since block `54483500`. No change to the Firehose block.
+
 ## polygon-v2.13.0-beta2-fh3.0
 
 * Bumped Polygon bor to the [v2.13.0-beta2](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta2) pre-release, which also brings [v2.13.0-beta](https://github.com/0xPolygon/bor/releases/tag/v2.13.0-beta), with the Salvador hard fork (mainnet block `98803800`, Amoy block `54483500`). Nodes must run this release before the fork block. At the fork block, five accounts get a Sweeper contract as code; the Firehose block carries them as five block-level code changes. No new field or transaction type.
