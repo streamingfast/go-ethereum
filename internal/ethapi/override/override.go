@@ -29,6 +29,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/params"
 	"github.com/holiman/uint256"
 )
 
@@ -83,6 +84,10 @@ func (diff *StateOverride) Apply(statedb *state.StateDB, precompiles vm.Precompi
 			if !isPrecompile {
 				return fmt.Errorf("account %s is not a precompile", addr.Hex())
 			}
+			// ArbOS precompiles refuse non-pure calls at any address but their own.
+			if _, isArbosPrecompile := p.(vm.AdvancedPrecompile); isArbosPrecompile {
+				return fmt.Errorf("account %s is an ArbOS precompile and cannot be moved", addr.Hex())
+			}
 			// Refuse to move a precompile to an address that has been
 			// or will be overridden.
 			if diff.has(*account.MovePrecompileTo) {
@@ -124,7 +129,7 @@ func (diff *StateOverride) Apply(statedb *state.StateDB, precompiles vm.Precompi
 	// Now finalize the changes. Finalize is normally performed between transactions.
 	// By using finalize, the overrides are semantically behaving as
 	// if they were created in a transaction just before the tracing occur.
-	statedb.Finalise(false)
+	statedb.Finalise(params.Rules{})
 	return nil
 }
 
@@ -196,7 +201,8 @@ func (o *BlockOverrides) MakeHeader(header *types.Header) *types.Header {
 	if o.Number != nil {
 		h.Number = o.Number.ToInt()
 	}
-	if o.Difficulty != nil {
+	// Difficulty is a no-op on post-merge (zero-difficulty) headers.
+	if o.Difficulty != nil && (h.Difficulty == nil || h.Difficulty.Sign() != 0) {
 		h.Difficulty = o.Difficulty.ToInt()
 	}
 	if o.Time != nil {

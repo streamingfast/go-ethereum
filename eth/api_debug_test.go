@@ -18,6 +18,7 @@ package eth
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"fmt"
 	"math/big"
@@ -39,8 +40,11 @@ import (
 	"github.com/ethereum/go-ethereum/core/txpool/blobpool"
 	"github.com/ethereum/go-ethereum/core/txpool/legacypool"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/core/vm"
+	"github.com/ethereum/go-ethereum/core/vm/program"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/params"
+	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/ethereum/go-ethereum/triedb"
 	"github.com/holiman/uint256"
 	"github.com/stretchr/testify/assert"
@@ -134,7 +138,7 @@ func TestAccountRange(t *testing.T) {
 			m[addr] = true
 		}
 	}
-	root, _ := sdb.Commit(0, true, false)
+	root, _ := sdb.Commit(params.Rules{IsEIP158: true}, 0)
 	sdb, _ = state.New(root, statedb)
 
 	trie, err := statedb.OpenTrie(root)
@@ -192,7 +196,7 @@ func TestEmptyAccountRange(t *testing.T) {
 		st, _   = state.New(types.EmptyRootHash, statedb)
 	)
 	// Commit(although nothing to flush) and re-init the statedb
-	st.Commit(0, true, false)
+	st.Commit(params.Rules{IsEIP158: true}, 0)
 	st, _ = state.New(types.EmptyRootHash, statedb)
 
 	results := st.RawDump(&state.DumpConfig{
@@ -235,7 +239,7 @@ func TestStorageRangeAt(t *testing.T) {
 	for _, entry := range storage {
 		sdb.SetState(addr, *entry.Key, entry.Value)
 	}
-	root, _ := sdb.Commit(0, false, false)
+	root, _ := sdb.Commit(params.Rules{}, 0)
 	sdb, _ = state.New(root, db)
 
 	// Check a few combinations of limit and start/end.
@@ -274,6 +278,75 @@ func TestStorageRangeAt(t *testing.T) {
 			t.Fatalf("wrong result for range %#x.., limit %d:\ngot %s\nwant %s",
 				test.start, test.limit, dumper.Sdump(result), dumper.Sdump(&test.want))
 		}
+	}
+}
+
+func TestStorageRangeAtParentState(t *testing.T) {
+	t.Parallel()
+	for _, scheme := range []string{rawdb.HashScheme, rawdb.PathScheme} {
+		t.Run(scheme, func(t *testing.T) {
+			t.Parallel()
+			testStorageRangeAtParentState(t, scheme)
+		})
+	}
+}
+
+func testStorageRangeAtParentState(t *testing.T, scheme string) {
+	var (
+		key      = newAccounts(1)[0]
+		contract = common.HexToAddress("0xc0de")
+		slot     = common.Hash{0x01}
+		engine   = ethash.NewFaker()
+		genesis  = &core.Genesis{
+			Config: params.TestChainConfig,
+			Alloc: types.GenesisAlloc{
+				key.addr: {Balance: big.NewInt(params.Ether)},
+				contract: {
+					Code:    program.New().Push(0).Op(vm.CALLDATALOAD).Push(32).Op(vm.CALLDATALOAD).Op(vm.SSTORE).Bytes(),
+					Storage: map[common.Hash]common.Hash{slot: {0x01}},
+				},
+			},
+		}
+	)
+	_, blocks, _ := core.GenerateChainWithGenesis(genesis, engine, 1, func(_ int, b *core.BlockGen) {
+		tx, err := types.SignTx(types.NewTx(&types.LegacyTx{
+			To:       &contract,
+			Gas:      100000,
+			GasPrice: b.BaseFee(),
+			Data:     append(common.Hash{0x11}.Bytes(), slot.Bytes()...),
+		}), types.HomesteadSigner{}, key.key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AddTx(tx)
+	})
+	options := core.DefaultConfig().WithStateScheme(scheme)
+	options.Preimages = true
+	chain, err := core.NewBlockChain(rawdb.NewMemoryDatabase(), nil, genesis, engine, options)
+	if err != nil {
+		t.Fatalf("failed to create tester chain: %v", err)
+	}
+	defer chain.Stop()
+	if n, err := chain.InsertChain(blocks); err != nil {
+		t.Fatalf("block %d: failed to insert into chain: %v", n, err)
+	}
+	if receipts := chain.GetReceiptsByHash(blocks[0].Hash()); receipts[0].Status != types.ReceiptStatusSuccessful {
+		t.Fatal("storage write transaction failed")
+	}
+	eth := &Ethereum{blockchain: chain}
+	eth.APIBackend = &EthAPIBackend{eth: eth}
+	api := NewDebugAPI(eth)
+
+	block := rpc.BlockNumberOrHashWithHash(blocks[0].Hash(), false)
+	result, err := api.StorageRangeAt(context.Background(), block, 0, contract, nil, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := StorageRangeResult{Storage: storageMap{
+		crypto.Keccak256Hash(slot.Bytes()): {Key: &slot, Value: common.Hash{0x01}},
+	}}
+	if !reflect.DeepEqual(result, want) {
+		t.Errorf("wrong storage:\ngot %s\nwant %s", dumper.Sdump(result), dumper.Sdump(want))
 	}
 }
 
@@ -338,6 +411,34 @@ func TestGetModifiedAccounts(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestExecutionWitnessMissingBlock ensures that debug_executionWitness returns
+// an error, rather than panicking, when the requested block does not exist.
+// BlockByNumberOrHash returns a nil block without an error for an unknown hash,
+// which previously caused a nil pointer dereference.
+func TestExecutionWitnessMissingBlock(t *testing.T) {
+	t.Parallel()
+
+	accounts := newAccounts(1)
+	genesis := &core.Genesis{
+		Config: params.TestChainConfig,
+		Alloc: types.GenesisAlloc{
+			accounts[0].addr: {Balance: big.NewInt(params.Ether)},
+		},
+	}
+	blockChain := newTestBlockChain(t, 1, genesis, func(_ int, _ *core.BlockGen) {})
+	defer blockChain.Stop()
+
+	eth := &Ethereum{blockchain: blockChain}
+	eth.APIBackend = &EthAPIBackend{eth: eth}
+	api := NewDebugAPI(eth)
+
+	// A hash that does not correspond to any known block. This makes
+	// BlockByNumberOrHash return (nil, nil).
+	missing := rpc.BlockNumberOrHashWithHash(common.HexToHash("0xdeadbeef"), false)
+	_, err := api.ExecutionWitness(missing)
+	assert.Error(t, err, "expected an error for a missing block, got nil")
 }
 
 func TestDebugAPI_ClearTxpool(t *testing.T) {

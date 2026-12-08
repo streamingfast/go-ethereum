@@ -43,6 +43,8 @@ var (
 	recreatedStatesDereferencedCounter = metrics.NewRegisteredCounter("arb/apibackend/states/recreated/dereferenced", nil)
 )
 
+var _ ethapi.TxPublisher = (*APIBackend)(nil)
+
 type APIBackend struct {
 	b *Backend
 
@@ -58,6 +60,23 @@ func (a *APIBackend) RPCTxSyncDefaultTimeout() time.Duration {
 
 func (a *APIBackend) RPCTxSyncMaxTimeout() time.Duration {
 	return a.b.config.TxSyncMaxTimeout
+}
+
+func (a *APIBackend) RPCTxSyncForward() bool {
+	return a.b.config.TxSyncForward
+}
+
+func (a *APIBackend) RPCTxSubmitAsync() bool {
+	return a.b.config.TxSubmitAsync
+}
+
+// PublishTransaction is the only path from RPC into Nitro; params it passes on always pass Validate.
+func (a *APIBackend) PublishTransaction(ctx context.Context, tx *types.Transaction, params arbitrum_types.PublishTxnRequestParams) (arbitrum_types.TxReceipt, error) {
+	if err := params.Validate(); err != nil {
+		log.Error("Rejected transaction submission with invalid params", "hash", tx.Hash(), "err", err)
+		return nil, err
+	}
+	return a.b.PublishTransaction(ctx, tx, params)
 }
 
 type errorFilteredFallbackClient struct {
@@ -241,7 +260,7 @@ func (a *APIBackend) SyncProgress(ctx context.Context) ethereum.SyncProgress {
 }
 
 func (a *APIBackend) SuggestGasTipCap(ctx context.Context) (*big.Int, error) {
-	return big.NewInt(0), nil // there's no tips in L2
+	return big.NewInt(0), nil // tips are not necessary for inclusion, even with PGA
 }
 
 var errInvalidPercentile = errors.New("invalid reward percentile")
@@ -575,9 +594,9 @@ func StateAndHeaderFromHeader(ctx context.Context, chainDb ethdb.Database, bc *c
 	// - intermediate state recreation and trie node referencing doesn't apply to pathdb
 	// - HistoricState is supported only by pathdb
 	if bc.TrieDB().Scheme() == rawdb.PathScheme {
-		statedb, err := bc.StateAt(header)
+		statedb, err := bc.StateAt(header.Root, header.Number, header.Time)
 		if err != nil {
-			statedb, err = bc.HistoricState(header)
+			statedb, err = bc.HistoricState(header.Root, header.Number, header.Time)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -693,10 +712,36 @@ func (a *APIBackend) HistoryPruningCutoff() uint64 {
 }
 
 func (a *APIBackend) HistoryRetention() ethapi.HistoryRetention {
+	bc := a.BlockChain()
+	cfg := bc.BlockChainConfig()
+	var txIndexHistory uint64
+	if cfg.TxIndexer != nil {
+		txIndexHistory = cfg.TxIndexer.Limit
+	}
+	// Pre-Nitro state is served only through the classic fallback client.
+	var oldestStateBlock uint64
+	if a.fallbackClient == nil {
+		oldestStateBlock = a.ChainConfig().ArbitrumChainParams.GenesisBlockNum
+	}
+	scheme := bc.TrieDB().Scheme()
+	var inMemoryStateWindow uint64
+	switch {
+	case scheme == rawdb.HashScheme:
+		inMemoryStateWindow = cfg.TriesInMemory
+	case cfg.MaxDiffLayers > 0:
+		inMemoryStateWindow = uint64(cfg.MaxDiffLayers)
+	}
 	return ethapi.HistoryRetention{
-		LogIndexHistory:  a.b.config.LogHistory,
-		LogIndexDisabled: a.b.config.LogNoHistory,
-		StateScheme:      a.BlockChain().TrieDB().Scheme(),
+		TxIndexHistory:      txIndexHistory,
+		TxIndexDisabled:     cfg.TxIndexer == nil,
+		LogIndexHistory:     a.b.config.LogHistory,
+		LogIndexDisabled:    a.b.config.LogNoHistory,
+		StateHistory:        cfg.StateHistory,
+		TrienodeHistory:     cfg.TrienodeHistory,
+		StateArchive:        cfg.ArchiveMode,
+		StateScheme:         scheme,
+		OldestStateBlock:    oldestStateBlock,
+		InMemoryStateWindow: inMemoryStateWindow,
 	}
 }
 
@@ -731,11 +776,10 @@ func (a *APIBackend) SubscribeChainHeadEvent(ch chan<- core.ChainHeadEvent) even
 
 // Transaction pool API
 func (a *APIBackend) SendTx(ctx context.Context, signedTx *types.Transaction) error {
-	return a.b.EnqueueL2Message(ctx, signedTx, nil)
-}
-
-func (a *APIBackend) SendConditionalTx(ctx context.Context, signedTx *types.Transaction, options *arbitrum_types.ConditionalOptions) error {
-	return a.b.EnqueueL2Message(ctx, signedTx, options)
+	_, err := a.PublishTransaction(ctx, signedTx, arbitrum_types.PublishTxnRequestParams{
+		WaitMode: arbitrum_types.NoReceiptAtBlockPersisted,
+	})
+	return err
 }
 
 func (a *APIBackend) GetCanonicalTransaction(txHash common.Hash) (bool, *types.Transaction, common.Hash, uint64, uint64) {

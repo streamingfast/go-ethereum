@@ -30,6 +30,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts"
 	"github.com/ethereum/go-ethereum/arbitrum/filter"
 	"github.com/ethereum/go-ethereum/arbitrum/retryables"
+	"github.com/ethereum/go-ethereum/arbitrum_types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/common/hexutil"
 	"github.com/ethereum/go-ethereum/common/math"
@@ -482,26 +483,31 @@ func decodeStorageKey(s string) (h common.Hash, inputLength int, err error) {
 }
 
 // GetHeaderByNumber returns the requested canonical block header.
-//   - When number is -1 the chain pending header is returned.
 //   - When number is -2 the chain latest header is returned.
 //   - When number is -3 the chain finalized header is returned.
 //   - When number is -4 the chain safe header is returned.
+//
+// Per the specification, the result is null for the pending tag and for a
+// safe or finalized tag that cannot be resolved to a block.
 func (api *BlockChainAPI) GetHeaderByNumber(ctx context.Context, number rpc.BlockNumber) (map[string]interface{}, error) {
-	header, err := api.b.HeaderByNumber(ctx, number)
-	if header != nil && err == nil {
-		response := RPCMarshalHeader(header)
-		if api.b.ChainConfig().IsArbitrumNitro(header.Number) {
-			fillArbitrumNitroHeaderInfo(header, response)
-		}
-		if number == rpc.PendingBlockNumber {
-			// Pending header need to nil out a few fields
-			for _, field := range []string{"hash", "nonce", "miner"} {
-				response[field] = nil
-			}
-		}
-		return response, err
+	if number == rpc.PendingBlockNumber {
+		return nil, nil
 	}
-	return nil, err
+	header, err := api.b.HeaderByNumber(ctx, number)
+	if err != nil {
+		if number == rpc.SafeBlockNumber || number == rpc.FinalizedBlockNumber {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if header == nil {
+		return nil, nil
+	}
+	response := RPCMarshalHeader(header)
+	if api.b.ChainConfig().IsArbitrumNitro(header.Number) {
+		fillArbitrumNitroHeaderInfo(header, response)
+	}
+	return response, nil
 }
 
 // GetHeaderByHash returns the requested header by hash.
@@ -815,25 +821,27 @@ func doCall(ctx context.Context, b Backend, args TransactionArgs, state *state.S
 
 func applyMessage(ctx context.Context, b Backend, args TransactionArgs, state *state.StateDB, header *types.Header, timeout time.Duration, gp *core.GasPool, blockContext *vm.BlockContext, vmConfig *vm.Config, precompiles vm.PrecompiledContracts, runCtx *core.MessageRunContext) (*core.ExecutionResult, error) {
 	// Get a new instance of the EVM.
-	if err := args.CallDefaults(gp.Gas(), blockContext.BaseFee, b.ChainConfig().ChainID); err != nil {
+	amsterdam := b.ChainConfig().IsEIP8037(header.Number, header.Time, types.DeserializeHeaderExtraInformation(header).ArbOSFormatVersion)
+	available := gp.Available(amsterdam)
+	if err := args.CallDefaults(available, blockContext.BaseFee, b.ChainConfig().ChainID); err != nil {
 		return nil, err
 	}
-	msg := args.ToMessage(blockContext.BaseFee, gp.Gas(), header, state, runCtx, true)
+	msg := args.ToMessage(blockContext.BaseFee, gp.Available(amsterdam), header, state, runCtx, true)
 
 	// Arbitrum: raise the gas cap to ignore L1 costs so that it's compute-only
-	if gp.Gas() > 0 {
+	if gp.Available(amsterdam) > 0 {
 		postingGas, err := core.RPCPostingGasHook(msg, header, state)
 		if err != nil {
 			return nil, err
 		}
-		if gp.Gas() < gomath.MaxUint64-postingGas {
+		if gp.Available(amsterdam) < gomath.MaxUint64-postingGas {
 			_ = gp.ChargeGasLegacy(postingGas, 0) // error can be ignored as we are checking for overflow already
 		} else {
-			log.Debug("gas pool overflow", "gpGas", gp.Gas(), "baseFee", header.BaseFee, "postingGas", postingGas, "msgDataLen", len(msg.Data))
+			log.Debug("gas pool overflow", "gpGas", gp.Available(amsterdam), "baseFee", header.BaseFee, "postingGas", postingGas, "msgDataLen", len(msg.Data))
 			gp = core.NewGasPool(gomath.MaxUint64)
 		}
 	}
-	if msg.GasLimit > gp.Gas() {
+	if msg.GasLimit > gp.Available(amsterdam) {
 		gp = core.NewGasPool(msg.GasLimit)
 	}
 	// Arbitrum: support NodeInterface.sol by swapping out the message if needed
@@ -1541,11 +1549,28 @@ func (api *BlockChainAPI) Config(ctx context.Context) (*configResponse, error) {
 		c            = api.b.ChainConfig()
 		t            = api.b.CurrentHeader().Time
 		arbOSVersion = types.DeserializeHeaderExtraInformation(api.b.CurrentHeader()).ArbOSFormatVersion
+		current      = c.LatestFork(t, arbOSVersion)
+		last         = c.LatestFork(^uint64(0), ^uint64(0))
 	)
+	// Arbitrum: forks are gated on the ArbOS version, which ArbOwner schedules
+	// outside the chain config, so no future fork is ever configured here.
+	if c.IsArbitrum() {
+		last = current
+	}
+	// The next scheduled fork is not necessarily the next fork enum value:
+	// optional forks (e.g. BPOs) may be left unconfigured, so skip past them
+	// until the first fork with a configured activation time.
+	var next *uint64
+	for f := current + 1; f <= last; f++ {
+		if ts := c.Timestamp(f); ts != nil {
+			next = ts
+			break
+		}
+	}
 	resp := configResponse{
-		Next:    assemble(c, c.Timestamp(c.LatestFork(t, arbOSVersion)+1)),
-		Current: assemble(c, c.Timestamp(c.LatestFork(t, arbOSVersion))),
-		Last:    assemble(c, c.Timestamp(c.LatestFork(^uint64(0), ^uint64(0)))),
+		Current: assemble(c, c.Timestamp(current)),
+		Next:    assemble(c, next),
+		Last:    assemble(c, c.Timestamp(last)),
 	}
 	// Nil out last if no future-fork is configured.
 	if resp.Next == nil {
@@ -1592,20 +1617,13 @@ func AccessList(ctx context.Context, b Backend, blockNrOrHash rpc.BlockNumberOrH
 	} else {
 		to = crypto.CreateAddress(args.from(), uint64(*args.Nonce))
 	}
-	isPostMerge := header.Difficulty.Sign() == 0
 	// Retrieve the precompiles since they don't need to be added to the access list
-	precompiles := vm.ActivePrecompiles(b.ChainConfig().Rules(header.Number, isPostMerge, header.Time, types.DeserializeHeaderExtraInformation(header).ArbOSFormatVersion))
+	precompiles := vm.ActivePrecompiles(types.RulesForHeader(b.ChainConfig(), header))
 
 	// addressesToExclude contains sender, receiver, precompiles and valid authorizations
 	addressesToExclude := map[common.Address]struct{}{args.from(): {}, to: {}}
 	for _, addr := range precompiles {
 		addressesToExclude[addr] = struct{}{}
-	}
-
-	// Prevent redundant operations if args contain more authorizations than EVM may handle
-	maxAuthorizations := uint64(*args.Gas) / params.CallNewAccountGas
-	if uint64(len(args.AuthorizationList)) > maxAuthorizations {
-		return nil, 0, nil, errors.New("insufficient gas to process all authorizations")
 	}
 
 	for _, auth := range args.AuthorizationList {
@@ -1875,9 +1893,6 @@ func MarshalReceipt(receipt *types.Receipt, blockHash common.Hash, blockNumber u
 	}
 	if chainConfig.IsArbitrum() {
 		fields["gasUsedForL1"] = hexutil.Uint64(receipt.GasUsedForL1)
-		if !receipt.MultiGasUsed.IsZero() {
-			fields["multiGasUsed"] = receipt.MultiGasUsed
-		}
 
 		if chainConfig.IsArbitrumNitro(header.Number) {
 			fields["l1BlockNumber"] = hexutil.Uint64(types.DeserializeHeaderExtraInformation(header).L1BlockNumber)
@@ -1918,36 +1933,49 @@ func (api *TransactionAPI) sign(addr common.Address, tx *types.Transaction) (*ty
 	return wallet.SignTx(account, tx, api.b.ChainConfig().ChainID)
 }
 
-// SubmitTransaction is a helper function that submits tx to txPool and logs a message.
-func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (common.Hash, error) {
+// checkSubmittable runs the checks SubmitTransaction makes before handing a tx to the backend.
+func checkSubmittable(b Backend, tx *types.Transaction) error {
 	// If the transaction fee cap is already specified, ensure the
 	// fee of the given transaction is _reasonable_.
 	if err := checkTxFee(tx.GasPrice(), tx.Gas(), b.RPCTxFeeCap()); err != nil {
-		return common.Hash{}, err
+		return err
 	}
 	if !b.UnprotectedAllowed() && !tx.Protected() {
 		// Ensure only eip155 signed transactions are submitted if EIP155Required is set.
-		return common.Hash{}, errors.New("only replay-protected (EIP-155) transactions allowed over RPC")
+		return errors.New("only replay-protected (EIP-155) transactions allowed over RPC")
+	}
+	return nil
+}
+
+// SubmitTransaction is a helper function that submits tx to txPool and logs a message.
+func SubmitTransaction(ctx context.Context, b Backend, tx *types.Transaction) (common.Hash, error) {
+	if err := checkSubmittable(b, tx); err != nil {
+		return common.Hash{}, err
 	}
 	if err := b.SendTx(ctx, tx); err != nil {
 		return common.Hash{}, err
 	}
-	// Print a log with full tx details for manual investigations and interventions
+	if err := logSubmitted(b, tx); err != nil {
+		return common.Hash{}, err
+	}
+	return tx.Hash(), nil
+}
+
+func logSubmitted(b Backend, tx *types.Transaction) error {
 	head := b.CurrentBlock()
 	arbosVersion := types.DeserializeHeaderExtraInformation(head).ArbOSFormatVersion
 	signer := types.MakeSigner(b.ChainConfig(), head.Number, head.Time, arbosVersion)
 	from, err := types.Sender(signer, tx)
 	if err != nil {
-		return common.Hash{}, err
+		return err
 	}
-
 	if tx.To() == nil {
 		addr := crypto.CreateAddress(from, tx.Nonce())
 		log.Info("Submitted contract creation", "hash", tx.Hash().Hex(), "from", from, "nonce", tx.Nonce(), "contract", addr.Hex(), "value", tx.Value())
 	} else {
 		log.Info("Submitted transaction", "hash", tx.Hash().Hex(), "from", from, "nonce", tx.Nonce(), "recipient", tx.To(), "value", tx.Value())
 	}
-	return tx.Hash(), nil
+	return nil
 }
 
 // SendTransaction creates a transaction for the given argument, sign it and submit it to the
@@ -2036,6 +2064,22 @@ func (api *TransactionAPI) SendRawTransaction(ctx context.Context, input hexutil
 		}
 	}
 
+	if publisher, ok := api.b.(TxPublisher); ok && publisher.RPCTxSubmitAsync() {
+		// Arbitrum: return once the sequencer has queued the tx, not once it is in a block.
+		if err := checkSubmittable(api.b, tx); err != nil {
+			return common.Hash{}, err
+		}
+		if _, err := publisher.PublishTransaction(ctx, tx, arbitrum_types.PublishTxnRequestParams{
+			WaitMode: arbitrum_types.NoReceiptAtAdmission,
+		}); err != nil {
+			return common.Hash{}, err
+		}
+		if err := logSubmitted(api.b, tx); err != nil {
+			return common.Hash{}, err
+		}
+		return tx.Hash(), nil
+	}
+
 	return SubmitTransaction(ctx, api.b, tx)
 }
 
@@ -2059,6 +2103,29 @@ func (api *TransactionAPI) SendRawTransactionSync(ctx context.Context, input hex
 		}
 	}
 
+	timeout := txSyncTimeout(api.b, timeoutMs)
+
+	if publisher, ok := api.b.(TxPublisher); ok && publisher.RPCTxSyncForward() {
+		if err := checkSubmittable(api.b, tx); err != nil {
+			return nil, err
+		}
+		receipt, err := publisher.PublishTransaction(ctx, tx, arbitrum_types.PublishTxnRequestParams{
+			Timeout:  timeout,
+			WaitMode: arbitrum_types.ProvisionalReceiptAtExecution,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if receipt == nil {
+			log.Error("eth_sendRawTransactionSync: publisher returned neither a receipt nor an error", "hash", tx.Hash())
+			return nil, errors.New("sequencer returned no receipt")
+		}
+		if err := logSubmitted(api.b, tx); err != nil {
+			log.Warn("Could not log the submitted transaction", "hash", tx.Hash(), "err", err)
+		}
+		return receipt, nil
+	}
+
 	ch := make(chan core.ChainEvent, 128)
 	sub := api.b.SubscribeChainEvent(ch)
 	defer sub.Unsubscribe()
@@ -2068,19 +2135,6 @@ func (api *TransactionAPI) SendRawTransactionSync(ctx context.Context, input hex
 		return nil, err
 	}
 
-	var (
-		maxTimeout     = api.b.RPCTxSyncMaxTimeout()
-		defaultTimeout = api.b.RPCTxSyncDefaultTimeout()
-		timeout        = defaultTimeout
-	)
-	if timeoutMs != nil && *timeoutMs > 0 {
-		req := time.Duration(*timeoutMs) * time.Millisecond
-		if req > maxTimeout {
-			timeout = maxTimeout
-		} else {
-			timeout = req
-		}
-	}
 	receiptCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -2145,6 +2199,24 @@ func (api *TransactionAPI) SendRawTransactionSync(ctx context.Context, input hex
 			}
 		}
 	}
+}
+
+// txSyncTimeout is how long eth_sendRawTransactionSync waits for the receipt.
+func txSyncTimeout(b Backend, timeoutMs *uint64) time.Duration {
+	var (
+		maxTimeout     = b.RPCTxSyncMaxTimeout()
+		defaultTimeout = b.RPCTxSyncDefaultTimeout()
+		timeout        = defaultTimeout
+	)
+	if timeoutMs != nil && *timeoutMs > 0 {
+		req := time.Duration(*timeoutMs) * time.Millisecond
+		if req > maxTimeout {
+			timeout = maxTimeout
+		} else {
+			timeout = req
+		}
+	}
+	return timeout
 }
 
 // Sign calculates an ECDSA signature for:

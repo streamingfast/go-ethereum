@@ -24,6 +24,7 @@ import (
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts"
+	"github.com/ethereum/go-ethereum/arbitrum_types"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/consensus"
 	"github.com/ethereum/go-ethereum/core"
@@ -109,6 +110,14 @@ type Backend interface {
 
 	CurrentView() *filtermaps.ChainView
 	NewMatcherBackend() filtermaps.MatcherBackend
+}
+
+// TxPublisher submits transactions to Nitro.
+type TxPublisher interface {
+	RPCTxSyncForward() bool
+	RPCTxSubmitAsync() bool
+	// PublishTransaction returns a receipt exactly when params.WaitMode.ReturnsReceipt().
+	PublishTransaction(ctx context.Context, tx *types.Transaction, params arbitrum_types.PublishTxnRequestParams) (arbitrum_types.TxReceipt, error)
 }
 
 func GetAPIs(apiBackend Backend) []rpc.API {

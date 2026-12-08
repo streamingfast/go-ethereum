@@ -43,13 +43,12 @@ func TestMemoryGasCost(t *testing.T) {
 		{0x1fffffffe1, 0, true},
 	}
 	for i, tt := range tests {
-		multiGas, err := memoryGasCost(&Memory{}, tt.size)
-		gas := multiGas.SingleGas()
+		v, err := memoryGasCost(&Memory{}, tt.size)
 		if (err == ErrGasUintOverflow) != tt.overflow {
 			t.Errorf("test %d: overflow mismatch: have %v, want %v", i, err == ErrGasUintOverflow, tt.overflow)
 		}
-		if gas != tt.cost {
-			t.Errorf("test %d: gas cost mismatch: have %v, want %v", i, gas, tt.cost)
+		if v != tt.cost {
+			t.Errorf("test %d: gas cost mismatch: have %v, want %v", i, v, tt.cost)
 		}
 	}
 }
@@ -158,7 +157,7 @@ func TestGasCallIntrinsicAccountLookupOnMemoryError(t *testing.T) {
 			stack.push(new(uint256.Int).SetBytes(common.Address{1}.Bytes()))
 			stack.push(uint256.NewInt(100_000))
 
-			contract := NewContract(common.Address{}, common.Address{}, new(uint256.Int), GasBudget{RegularGas: 100_000}, nil)
+			contract := NewContract(common.Address{}, common.Address{}, new(uint256.Int), GasBudget{ExecutionGas: 100_000}, nil)
 			_, err := gasCallIntrinsic(evm, contract, stack, NewMemory(), 0x1fffffffe1)
 			if !errors.Is(err, ErrGasUintOverflow) {
 				t.Fatalf("unexpected error: got %v, want %v", err, ErrGasUintOverflow)
@@ -208,7 +207,7 @@ func TestEIP2200(t *testing.T) {
 		statedb.CreateAccount(address)
 		statedb.SetCode(address, hexutil.MustDecode(tt.input), tracing.CodeChangeUnspecified)
 		statedb.SetState(address, common.Hash{}, common.BytesToHash([]byte{tt.original}))
-		statedb.Finalise(true) // Push the state into the "original" slot
+		statedb.Finalise(params.Rules{IsEIP158: true}) // Push the state into the "original" slot
 
 		vmctx := BlockContext{
 			CanTransfer: func(StateDB, common.Address, *uint256.Int) bool { return true },
@@ -216,7 +215,7 @@ func TestEIP2200(t *testing.T) {
 		}
 		evm := NewEVM(vmctx, statedb, params.AllEthashProtocolChanges, Config{ExtraEips: []int{2200}})
 		initialGas := NewGasBudget(tt.gaspool, 0)
-		_, result, _, err := evm.Call(common.Address{}, address, nil, initialGas, new(uint256.Int))
+		_, result, err := evm.Call(common.Address{}, address, nil, initialGas, new(uint256.Int))
 		if !errors.Is(err, tt.failure) {
 			t.Errorf("test %d: failure mismatch: have %v, want %v", i, err, tt.failure)
 		}
@@ -259,7 +258,7 @@ func TestCreateGas(t *testing.T) {
 			statedb, _ := state.New(types.EmptyRootHash, state.NewDatabaseForTesting())
 			statedb.CreateAccount(address)
 			statedb.SetCode(address, hexutil.MustDecode(tt.code), tracing.CodeChangeUnspecified)
-			statedb.Finalise(true)
+			statedb.Finalise(params.Rules{IsEIP158: true})
 			vmctx := BlockContext{
 				CanTransfer: func(StateDB, common.Address, *uint256.Int) bool { return true },
 				Transfer:    func(StateDB, common.Address, common.Address, *uint256.Int, *params.Rules) {},
@@ -276,7 +275,7 @@ func TestCreateGas(t *testing.T) {
 
 			evm := NewEVM(vmctx, statedb, chainConfig, config)
 			initialGas := NewGasBudget(uint64(testGas), 0)
-			ret, result, _, err := evm.Call(common.Address{}, address, nil, initialGas, new(uint256.Int))
+			ret, result, err := evm.Call(common.Address{}, address, nil, initialGas, new(uint256.Int))
 			if err != nil {
 				return false
 			}

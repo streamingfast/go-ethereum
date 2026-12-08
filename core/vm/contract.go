@@ -17,10 +17,8 @@
 package vm
 
 import (
-	"github.com/ethereum/go-ethereum/arbitrum/multigas"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/tracing"
-	"github.com/ethereum/go-ethereum/log"
 	"github.com/holiman/uint256"
 )
 
@@ -51,10 +49,6 @@ type Contract struct {
 	// reservoir, and per-frame usage accumulators. See GasBudget.
 	Gas   GasBudget
 	value *uint256.Int
-
-	// Arbitrum: total used multi-dimensional gas
-	UsedMultiGas     multigas.MultiGas
-	RetainedMultiGas multigas.MultiGas
 }
 
 // NewContract returns a new contract environment for the execution of EVM.
@@ -64,13 +58,11 @@ func NewContract(caller common.Address, address common.Address, value *uint256.I
 		jumpDests = newMapJumpDests()
 	}
 	return &Contract{
-		caller:           caller,
-		address:          address,
-		jumpDests:        jumpDests,
-		Gas:              gas,
-		value:            value,
-		UsedMultiGas:     multigas.ZeroGas(),
-		RetainedMultiGas: multigas.ZeroGas(),
+		caller:    caller,
+		address:   address,
+		jumpDests: jumpDests,
+		Gas:       gas,
+		value:     value,
 	}
 }
 
@@ -142,10 +134,10 @@ func (c *Contract) Jumpdest() JumpDestCache {
 	return c.jumpDests
 }
 
-// chargeRegular deducts regular gas only, with tracer integration.
-// Returns false on OOG. Delegates the arithmetic to GasBudget.ChargeRegular.
-func (c *Contract) chargeRegular(r uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) bool {
-	prior, ok := c.Gas.ChargeRegular(r)
+// chargeExecution deducts execution gas only, with tracer integration.
+// Returns false on OOG. Delegates the arithmetic to GasBudget.ChargeExecution.
+func (c *Contract) chargeExecution(r uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) bool {
+	prior, ok := c.Gas.ChargeExecution(r)
 	if !ok {
 		return false
 	}
@@ -155,7 +147,7 @@ func (c *Contract) chargeRegular(r uint64, logger *tracing.Hooks, reason tracing
 	return true
 }
 
-// chargeState deducts state gas (spilling into regular when the reservoir is
+// chargeState deducts state gas (spilling into execution when the reservoir is
 // exhausted), with tracer integration. Returns false on OOG.
 func (c *Contract) chargeState(s uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) bool {
 	prior, ok := c.Gas.ChargeState(s)
@@ -168,27 +160,33 @@ func (c *Contract) chargeState(s uint64, logger *tracing.Hooks, reason tracing.G
 	return true
 }
 
-// refundGas absorbs a sub-call's leftover GasBudget into this contract's gas state.
-func (c *Contract) refundGas(child GasBudget, forwarded uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) {
+// refundState refunds the pre-charged state gas back to state reservoir.
+func (c *Contract) refundState(s uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) {
 	prior := c.Gas
-	c.Gas.Absorb(child, forwarded)
-	if logger.HasGasHook() && reason != tracing.GasChangeIgnored {
+	c.Gas.RefundState(s)
+
+	if s != 0 && logger.HasGasHook() && reason != tracing.GasChangeIgnored {
 		logger.EmitGasChange(prior.AsTracing(), c.Gas.AsTracing(), reason)
 	}
 }
 
-// forwardGas drains `regular` regular gas and the entire state reservoir
+// refundGas absorbs a sub-call's leftover GasBudget into this contract's gas state.
+func (c *Contract) refundGas(child GasBudget, logger *tracing.Hooks) {
+	c.Gas.Absorb(child, logger)
+}
+
+// forwardGas drains `execution` gas and the entire state reservoir
 // from this contract's running budget and returns the initial GasBudget for
-// a child frame. The caller's UsedRegularGas is bumped by the forwarded
+// a child frame. The caller's UsedExecutionGas is bumped by the forwarded
 // amount so that the absorb-on-return path correctly reclaims the unused
 // portion. Thin wrapper around GasBudget.Forward with tracer integration.
 //
-// Caller must ensure `regular` is no larger than the running balance (the
+// Caller must ensure `execution` is no larger than the running balance (the
 // opcode's dynamic gas table is expected to validate that before invoking
 // the opcode handler).
-func (c *Contract) forwardGas(regular uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) GasBudget {
+func (c *Contract) forwardGas(execution uint64, logger *tracing.Hooks, reason tracing.GasChangeReason) GasBudget {
 	prior := c.Gas
-	child := c.Gas.Forward(regular)
+	child := c.Gas.Forward(execution)
 	if logger.HasGasHook() && reason != tracing.GasChangeIgnored {
 		logger.EmitGasChange(prior.AsTracing(), c.Gas.AsTracing(), reason)
 	}
@@ -209,25 +207,4 @@ func (c *Contract) Value() *uint256.Int {
 func (c *Contract) SetCallCode(hash common.Hash, code []byte) {
 	c.Code = code
 	c.CodeHash = hash
-}
-
-// UseMultiGas attempts the use gas, subtracts it, increments usedMultiGas, and returns true on success
-func (c *Contract) UseMultiGas(multiGas multigas.MultiGas, logger *tracing.Hooks, reason tracing.GasChangeReason) (ok bool) {
-	if !c.chargeRegular(multiGas.SingleGas(), logger, reason) {
-		return false
-	}
-	c.UsedMultiGas.SaturatingAddInto(multiGas)
-	return true
-}
-
-func (c *Contract) GetTotalUsedMultiGas() multigas.MultiGas {
-	var total multigas.MultiGas
-	var underflow bool
-	if total, underflow = c.UsedMultiGas.SafeSub(c.RetainedMultiGas); underflow {
-		// NOTE: This should never happen, but if it does, log it and continue
-		log.Trace("used contract gas underflow", "used", c.UsedMultiGas, "retained", c.RetainedMultiGas)
-		// But since not all places are instrumented yet, clamp to zero for safety
-		return c.UsedMultiGas.SaturatingSub(c.RetainedMultiGas)
-	}
-	return total
 }
