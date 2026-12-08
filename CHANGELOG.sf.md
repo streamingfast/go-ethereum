@@ -1,3 +1,7 @@
+## polygon-v2.13.0-fh3.0-1
+
+* Bumped the `firehose-ethereum` image bundled in `Dockerfile.sf` from `v2.17.5` to [v2.26.1](https://github.com/streamingfast/firehose-ethereum/releases/tag/v2.26.1) (firehose-core `v1.22.1`). The reader node now exports the `finalized_block_number` Prometheus metric (label `app="reader-node"`), set from the LIB of each block, next to `head_block_number`. `v2.17.5` and older do not export it. No change to the Firehose block.
+
 ## polygon-v2.13.0-fh3.0
 
 * Bumped Polygon bor to [v2.13.0](https://github.com/0xPolygon/bor/releases/tag/v2.13.0), which also brings `v2.13.0-beta3` to `v2.13.0-beta5`. The mainnet Salvador block moves from `98803800` to `99034200` (about 2026-12-14 14:00 UTC): mainnet nodes must run this release before that block, and `polygon-v2.13.0-beta2-fh3.0` must not be used on mainnet. Salvador is active on Amoy since block `54483500`. No change to the Firehose block.
