@@ -1641,7 +1641,12 @@ func (bc *BlockChain) prefetchPrefixBlock(block *types.Block, parent *types.Head
 		return
 	}
 	// The completed prefix has no trie prefetcher, so load trie nodes here too.
-	bc.prefetcher.Prefetch(block, throwaway, bc.cfg.VmConfig, true, interrupt)
+	// Prefetching runs transactions concurrently, so it must never drive a
+	// tracer (the Firehose tracer is serial). claimPreconf already refuses to
+	// run with a tracer; this keeps the prefetch safe if that guard changes.
+	vmCfg := bc.cfg.VmConfig
+	vmCfg.Tracer = nil
+	bc.prefetcher.Prefetch(block, throwaway, vmCfg, true, interrupt)
 }
 
 func (bc *BlockChain) canClaimPreconf(requireWitness bool) bool {
