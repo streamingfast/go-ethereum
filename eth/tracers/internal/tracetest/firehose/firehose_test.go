@@ -97,6 +97,10 @@ func TestFirehose_EIP7702(t *testing.T) {
 		},
 	}
 
+	for addr, account := range core.SystemContractAllocs() {
+		gspec.Alloc[addr] = account
+	}
+
 	// Sign authorization tuples.
 	// The way the auths are combined, it becomes
 	// 1. tx -> addr1 which is delegated to 0xaaaa
@@ -174,6 +178,7 @@ func TestFirehose_EIP7702(t *testing.T) {
 func TestFirehose_SystemCalls(t *testing.T) {
 	gspec := &core.Genesis{
 		Config: params.MergedTestChainConfig,
+		Alloc:  core.SystemContractAllocs(),
 	}
 
 	engine := beacon.New(ethash.NewFaker())

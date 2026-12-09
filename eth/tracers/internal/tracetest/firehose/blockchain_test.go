@@ -65,6 +65,7 @@ func runPrestateBlock(t *testing.T, prestatePath string, hooks *tracing.Hooks) {
 	vmenv := vm.NewEVM(blockContext, state.NewHookedState(testState.StateDB, hooks), prestate.Genesis.Config, vm.Config{Tracer: hooks})
 
 	_, _, _, err = core.ApplyTransactionWithEVM(
+		t.Context(),
 		msg,
 		core.NewGasPool(block.GasLimit()),
 		testState.StateDB,

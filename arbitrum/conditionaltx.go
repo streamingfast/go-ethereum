@@ -22,6 +22,9 @@ func NewArbTransactionAPI(b *APIBackend) *ArbTransactionAPI {
 	return &ArbTransactionAPI{b}
 }
 
+// SendRawTransactionConditional submits a signed raw transaction that the sequencer
+// includes only if the given options hold: the parent chain block number and the block
+// timestamp ranges, and the storage of the known accounts. It returns the transaction hash.
 func (s *ArbTransactionAPI) SendRawTransactionConditional(ctx context.Context, input hexutil.Bytes, options *arbitrum_types.ConditionalOptions) (common.Hash, error) {
 	tx := new(types.Transaction)
 	if err := tx.UnmarshalBinary(input); err != nil {
@@ -40,7 +43,10 @@ func SubmitConditionalTransaction(ctx context.Context, b *APIBackend, tx *types.
 		// Ensure only eip155 signed transactions are submitted if EIP155Required is set.
 		return common.Hash{}, errors.New("only replay-protected (EIP-155) transactions allowed over RPC")
 	}
-	if err := b.SendConditionalTx(ctx, tx, options); err != nil {
+	if _, err := b.PublishTransaction(ctx, tx, arbitrum_types.PublishTxnRequestParams{
+		WaitMode:    arbitrum_types.NoReceiptAtBlockPersisted,
+		Conditional: options,
+	}); err != nil {
 		return common.Hash{}, err
 	}
 	// Print a log with full tx details for manual investigations and interventions

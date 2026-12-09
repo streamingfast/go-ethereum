@@ -30,6 +30,8 @@ import (
 	"time"
 
 	pebblev1 "github.com/cockroachdb/pebble"
+	pebblev2 "github.com/cockroachdb/pebble/v2"
+	vfsv2 "github.com/cockroachdb/pebble/v2/vfs"
 	vfsv1 "github.com/cockroachdb/pebble/vfs"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethdb"
@@ -56,10 +58,22 @@ func openWithTables(t *testing.T, version int, n int) *testDB {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wrapped := &Database{db: pdb}
+		wrapped := &V1Database{db: pdb}
 		db.KeyValueStore, db.iterators, db.errClosed, flush = wrapped, &wrapped.iterators, pebblev1.ErrClosed, pdb.Flush
 		db.pebbleClosed = func() (closed bool) {
 			// Pebble panics on any use after Close.
+			defer func() { closed = recover() != nil }()
+			pdb.Get(nil)
+			return
+		}
+	case 2:
+		pdb, err := pebblev2.Open("", &pebblev2.Options{FS: vfsv2.NewMem()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wrapped := &Database{db: pdb}
+		db.KeyValueStore, db.iterators, db.errClosed, flush = wrapped, &wrapped.iterators, pebblev2.ErrClosed, pdb.Flush
+		db.pebbleClosed = func() (closed bool) {
 			defer func() { closed = recover() != nil }()
 			pdb.Get(nil)
 			return
@@ -91,7 +105,7 @@ func setReleaseTimeout(t *testing.T, timeout time.Duration) {
 
 func TestIteratorOutlivingClose(t *testing.T) {
 	setReleaseTimeout(t, 10*time.Millisecond)
-	for _, version := range []int{1} {
+	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
 			db := openWithTables(t, version, 100)
 			it := db.NewIterator(nil, nil)
@@ -142,7 +156,7 @@ func TestIteratorOutlivingClose(t *testing.T) {
 func TestCloseWaitsForRelease(t *testing.T) {
 	// Long enough that only the release can end Close's wait in time.
 	setReleaseTimeout(t, time.Minute)
-	for _, version := range []int{1} {
+	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
 			db := openWithTables(t, version, 100)
 			it := db.NewIterator(nil, nil)
@@ -178,7 +192,7 @@ func TestCloseWaitsForRelease(t *testing.T) {
 
 func TestIteratorExhaustedBeforeClose(t *testing.T) {
 	setReleaseTimeout(t, 10*time.Millisecond)
-	for _, version := range []int{1} {
+	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
 			db := openWithTables(t, version, 10)
 			it := db.NewIterator(nil, nil)
@@ -199,7 +213,7 @@ func TestIteratorExhaustedBeforeClose(t *testing.T) {
 }
 
 func TestCloseWithoutLiveIterators(t *testing.T) {
-	for _, version := range []int{1} {
+	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
 			db := openWithTables(t, version, 10)
 			it := db.NewIterator(nil, nil)
@@ -232,7 +246,7 @@ func TestCloseWithoutLiveIterators(t *testing.T) {
 // TestIteratorCloseDuringScan closes the database while scanners are iterating
 // and releasing iterators. Run with -race to check the synchronization.
 func TestIteratorCloseDuringScan(t *testing.T) {
-	for _, version := range []int{1} {
+	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("v%d", version), func(t *testing.T) {
 			db := openWithTables(t, version, 10_000)
 

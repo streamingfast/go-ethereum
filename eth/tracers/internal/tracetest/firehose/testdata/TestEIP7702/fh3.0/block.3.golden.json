@@ -1,5 +1,5 @@
 {
-  "hash": "nM0MjYrd54p5L0zQNGpHV7fxetFL1VCejCvGELDLop8=",
+  "hash": "GWtD2rSW6njLvNb0KLbnMRkyui+Aem7gB6i4ZMK5XBM=",
   "header": {
     "baseFeePerGas": {
       "bytes": "KFws9Q=="
@@ -12,15 +12,15 @@
     "excessBlobGas": "0",
     "gasLimit": "4712388",
     "gasUsed": "36800",
-    "hash": "nM0MjYrd54p5L0zQNGpHV7fxetFL1VCejCvGELDLop8=",
+    "hash": "GWtD2rSW6njLvNb0KLbnMRkyui+Aem7gB6i4ZMK5XBM=",
     "logsBloom": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
     "mixHash": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     "number": "3",
     "parentBeaconRoot": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-    "parentHash": "Hlau1KLprrOkaDe4TNZdPEoXeJ4UGEL1PwUY/qq+/rk=",
+    "parentHash": "YlsqUQQp+bG5wr+FVY+qTvjPXkn9ber8ZOhdfOo7qIY=",
     "receiptRoot": "A2x9IEIO284ktQYhSLzoBWO0j9RTL7HAaLLJalMRcBk=",
     "requestsHash": "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
-    "stateRoot": "vWvMYC8Hck2r4d77C3bO7nRWmEtpytSHv092DGpMjeI=",
+    "stateRoot": "GkVMmseTl11+l9keWaOXfP1DDQ35bx+f6A+d1EvLulE=",
     "timestamp": "1970-01-01T00:00:30Z",
     "transactionsRoot": "Bpo3ARUhIUuu9hH3yrkUNF2s22VFnHRDwdWxzM0pb5U=",
     "uncleHash": "HcxN6N7HXXqrhbVntszUGtMSRRuUinQT8KFC/UDUk0c=",
@@ -34,43 +34,69 @@
       "beginOrdinal": "1",
       "callType": "CALL",
       "caller": "//////////////////////////4=",
-      "endOrdinal": "2",
+      "endOrdinal": "3",
+      "executedCode": true,
+      "gasConsumed": "24351",
       "gasLimit": "30000000",
       "index": 1,
-      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      "input": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "storageChanges": [
+        {
+          "address": "AA899tcygH7xMZ+3uLuFItC+rAI=",
+          "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4=",
+          "newValue": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4=",
+          "oldValue": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "ordinal": "2"
+        }
+      ]
     },
     {
       "address": "AAD5CCfxxToQy3oCM1sXUyAAKTU=",
-      "beginOrdinal": "3",
+      "beginOrdinal": "4",
       "callType": "CALL",
       "caller": "//////////////////////////4=",
-      "endOrdinal": "4",
+      "endOrdinal": "6",
+      "executedCode": true,
+      "gasConsumed": "22143",
       "gasLimit": "30000000",
       "index": 1,
-      "input": "Hlau1KLprrOkaDe4TNZdPEoXeJ4UGEL1PwUY/qq+/rk="
+      "input": "YlsqUQQp+bG5wr+FVY+qTvjPXkn9ber8ZOhdfOo7qIY=",
+      "storageChanges": [
+        {
+          "address": "AAD5CCfxxToQy3oCM1sXUyAAKTU=",
+          "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAI=",
+          "newValue": "YlsqUQQp+bG5wr+FVY+qTvjPXkn9ber8ZOhdfOo7qIY=",
+          "oldValue": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          "ordinal": "5"
+        }
+      ]
     },
     {
       "address": "AAAJYe9IDrVegNGa2DV5pkwAcAI=",
-      "beginOrdinal": "15",
+      "beginOrdinal": "17",
       "callType": "CALL",
       "caller": "//////////////////////////4=",
-      "endOrdinal": "16",
+      "endOrdinal": "18",
+      "executedCode": true,
+      "gasConsumed": "9025",
       "gasLimit": "30000000",
       "index": 1
     },
     {
       "address": "AAC73cfOSIZC+1efiwDzpZAAclE=",
-      "beginOrdinal": "17",
+      "beginOrdinal": "19",
       "callType": "CALL",
       "caller": "//////////////////////////4=",
-      "endOrdinal": "18",
+      "endOrdinal": "20",
+      "executedCode": true,
+      "gasConsumed": "9025",
       "gasLimit": "30000000",
       "index": 1
     }
   ],
   "transactionTraces": [
     {
-      "beginOrdinal": "5",
+      "beginOrdinal": "7",
       "calls": [
         {
           "address": "cVYrcZmYc9tbKG35V68ZnslGF/c=",
@@ -83,7 +109,7 @@
               "oldValue": {
                 "bytes": "DaHgOZLVtrQ="
               },
-              "ordinal": "6",
+              "ordinal": "8",
               "reason": "REASON_GAS_BUY"
             },
             {
@@ -94,7 +120,7 @@
               "oldValue": {
                 "bytes": "DaCsTVRHwNQ="
               },
-              "ordinal": "12",
+              "ordinal": "14",
               "reason": "REASON_GAS_REFUND"
             },
             {
@@ -105,11 +131,11 @@
               "oldValue": {
                 "bytes": "PkzJFSq+Qg=="
               },
-              "ordinal": "13",
+              "ordinal": "15",
               "reason": "REASON_REWARD_TRANSACTION_FEE"
             }
           ],
-          "beginOrdinal": "10",
+          "beginOrdinal": "12",
           "callType": "CALL",
           "caller": "cVYrcZmYc9tbKG35V68ZnslGF/c=",
           "codeChanges": [
@@ -118,10 +144,10 @@
               "newHash": "xdJGAYb3IzySfn2y3McDwOUAtlPKgic7e/rYBF2FpHA=",
               "oldCode": "7wEAAAAAAAAAAAAAAAAAAAAAAAAAqqo=",
               "oldHash": "6BOVhfT5ksAf8bXRTf8FXcJyKhFA0Cb18MtIsAn1Z9o=",
-              "ordinal": "9"
+              "ordinal": "11"
             }
           ],
-          "endOrdinal": "11",
+          "endOrdinal": "13",
           "gasLimit": "454000",
           "index": 1,
           "nonceChanges": [
@@ -129,18 +155,18 @@
               "address": "cVYrcZmYc9tbKG35V68ZnslGF/c=",
               "newValue": "4",
               "oldValue": "3",
-              "ordinal": "7"
+              "ordinal": "9"
             },
             {
               "address": "cVYrcZmYc9tbKG35V68ZnslGF/c=",
               "newValue": "5",
               "oldValue": "4",
-              "ordinal": "8"
+              "ordinal": "10"
             }
           ]
         }
       ],
-      "endOrdinal": "14",
+      "endOrdinal": "16",
       "from": "cVYrcZmYc9tbKG35V68ZnslGF/c=",
       "gasLimit": "500000",
       "gasPrice": {
