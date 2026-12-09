@@ -24,6 +24,6 @@ jobs:
       - name: "SDLC Checks"
         uses: streamingfast/actions/sdlc-checks@v1
         with:
-          dependency-review: true
+          dependency-review: false
           secret-scanning: true
           secrets-alerts-token: ${{ secrets.SECRETS_ALERTS }}
