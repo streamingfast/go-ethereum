@@ -1,3 +1,7 @@
+## polygon-v2.13.1-fh3.0
+
+* Bumped Polygon bor to [v2.13.1](https://github.com/0xPolygon/bor/releases/tag/v2.13.1), the public release of `v2.13.1-priv`, with security and stability fixes to sync, the block fetcher, the transaction pool and RPC. No hard fork, no configuration change and no change to the Firehose block; nodes can be upgraded one at a time.
+
 ## polygon-v2.13.0-fh3.0-1
 
 * Bumped the `firehose-ethereum` image bundled in `Dockerfile.sf` from `v2.17.5` to [v2.26.1](https://github.com/streamingfast/firehose-ethereum/releases/tag/v2.26.1) (firehose-core `v1.22.1`). The reader node now exports the `finalized_block_number` Prometheus metric (label `app="reader-node"`), set from the LIB of each block, next to `head_block_number`. `v2.17.5` and older do not export it. No change to the Firehose block.
