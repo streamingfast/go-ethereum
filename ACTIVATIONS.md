@@ -1,6 +1,6 @@
 # Activations
 
-Every fork the Polygon PoS chain configs in `params/config.go` define, with its status on Polygon mainnet and Amoy and its effect on the Firehose block. Bor activates forks by block number, so a fork is active once the chain is past its block. Statuses were checked on 2026-12-21 against bor `v2.13.1` (`polygon-v2.13.1-fh3.0`), with mainnet at block 99435021 and Amoy at block 56035199. Bor `v2.13.0-beta` added Salvador; `v2.13.0` moved the mainnet Salvador block from 98803800 to 99034200. `v2.13.1` defines no new fork and changes no fork block.
+Every fork the Polygon PoS chain configs in `params/config.go` define, with its status on Polygon mainnet and Amoy and its effect on the Firehose block. Bor activates forks by block number, so a fork is active once the chain is past its block. Statuses were checked on 2026-12-22 against bor `v2.13.2` (`polygon-v2.13.2-fh3.0`), with mainnet at block 99510917 and Amoy at block 56149044. Bor `v2.13.0-beta` added Salvador; `v2.13.0` moved the mainnet Salvador block from 98803800 to 99034200. `v2.13.1` and `v2.13.2` define no new fork and change no fork block.
 
 Review the entries that are new or whose block changed at every upstream bump, and refresh this file when Polygon announces a fork block between bumps.
 
@@ -43,4 +43,4 @@ Review the entries that are new or whose block changed at every upstream bump, a
 
 ## Heimdall forks
 
-Heimdall-v2 hard forks (Karwar, Purley, …) are not defined in the Bor chain configs, and Bor v2.13.1 has no code that switches on them. They change nothing in the Firehose block through Bor; what they change in the spans and state syncs Bor fetches from Heimdall shows in the state-sync transactions as usual.
+Heimdall-v2 hard forks (Karwar, Purley, …) are not defined in the Bor chain configs, and Bor v2.13.2 has no code that switches on them. They change nothing in the Firehose block through Bor; what they change in the spans and state syncs Bor fetches from Heimdall shows in the state-sync transactions as usual.
