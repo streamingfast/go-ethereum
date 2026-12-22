@@ -1,3 +1,7 @@
+## polygon-v2.13.2-fh3.0
+
+* Bumped Polygon bor to [v2.13.2](https://github.com/0xPolygon/bor/releases/tag/v2.13.2), which stops state copies that share a trie prefetcher (such as the miner's pending state served over RPC) from updating the same prefetched trie: each copy now gets its own. No hard fork, no configuration change and no change to the Firehose block; nodes can be upgraded one at a time.
+
 ## polygon-v2.13.1-fh3.0
 
 * Bumped Polygon bor to [v2.13.1](https://github.com/0xPolygon/bor/releases/tag/v2.13.1), the public release of `v2.13.1-priv`, with security and stability fixes to sync, the block fetcher, the transaction pool and RPC. No hard fork, no configuration change and no change to the Firehose block; nodes can be upgraded one at a time.
